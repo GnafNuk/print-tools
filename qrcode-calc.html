@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>二维码最小模块计算器</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;background:#f0f2f5;min-height:100vh;display:flex;flex-direction:column}
+.container{max-width:480px;margin:0 auto;padding:20px 16px;width:100%}
+.card{background:#fff;border-radius:16px;padding:18px 20px;margin-bottom:14px;box-shadow:0 2px 12px rgba(0,0,0,.03);border:1px solid #f0f0f0}
+.card-title{font-size:15px;font-weight:600;color:#333;margin-bottom:12px;padding-bottom:8px;border-bottom:2px solid #f0f0f0;position:relative}
+.card-title::after{content:'';position:absolute;left:0;bottom:-2px;width:36px;height:4px;background:#2d6cdf;border-radius:2px}
+
+/* select */
+.custom-select{position:relative}
+.select-trigger{display:flex;align-items:center;padding:12px 14px;background:#f7f8fa;border:2px solid #e8e8e8;border-radius:10px;cursor:pointer;user-select:none}
+.select-trigger:active{background:#eef1f5}
+.select-value{font-size:18px;font-weight:600;color:#2d6cdf}
+.select-desc{font-size:14px;color:#999;margin-left:12px;flex:1}
+.select-arrow{font-size:14px;color:#bbb;transition:transform .2s}
+.select-arrow.open{transform:rotate(180deg)}
+.select-options{position:absolute;top:100%;left:0;right:0;margin-top:4px;background:#fff;border:1px solid #e8e8e8;border-radius:10px;max-height:280px;overflow-y:auto;z-index:101;box-shadow:0 4px 20px rgba(0,0,0,.1);display:none}
+.select-options.show{display:block}
+.select-option{display:flex;align-items:center;padding:14px 16px;border-bottom:1px solid #f5f5f5;cursor:pointer}
+.select-option:last-child{border-bottom:none}
+.select-option:active,.select-option:hover{background:#f5f7fb}
+.select-option.active{background:#f0f4ff}
+.option-label{font-size:16px;font-weight:600;color:#333;width:52px}
+.option-chars{font-size:14px;color:#999}
+
+.dropdown-backdrop{position:fixed;top:0;left:0;right:0;bottom:0;z-index:100;display:none}
+.dropdown-backdrop.show{display:block}
+
+.hint-text{margin-top:8px;font-size:13px;color:#bbb}
+
+/* input */
+.input-group{margin-top:12px}
+.input-label{font-size:13px;color:#888;margin-bottom:4px;font-weight:500}
+.input-wrap{display:flex;align-items:center;background:#f7f8fa;border:2px solid #e8e8e8;border-radius:10px;padding:0 12px}
+.input-wrap:focus-within{border-color:#2d6cdf;background:#fff}
+.input-field{flex:1;height:44px;font-size:17px;color:#1a1a2e;border:none;background:transparent;outline:none}
+.input-unit{font-size:13px;color:#aaa;margin-left:4px;flex-shrink:0}
+
+/* result */
+.result-card{border:2px solid #e8edf6}
+.status-bar{display:flex;align-items:center;gap:8px;padding:10px 12px;margin-bottom:6px;background:#fafbfd;border-radius:8px}
+.status-dot{width:12px;height:12px;border-radius:50%;flex-shrink:0}
+.status-text{font-size:15px;font-weight:500}
+.result-row{display:flex;justify-content:space-between;align-items:center;padding:12px 0;cursor:pointer}
+.result-label{font-size:15px;color:#888}
+.result-value{font-size:22px;font-weight:700;color:#2d6cdf}
+.copy-hint{font-size:11px;color:#ccc;text-align:right;margin-top:2px}
+.result-desc{padding-top:4px;font-size:13px;color:#aaa}
+
+/* footer */
+.footer{text-align:center;padding:24px 16px 20px}
+.footer-text{font-size:12px;color:#ccc;display:block;margin-bottom:4px}
+
+/* toast */
+.toast{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,.75);color:#fff;padding:12px 24px;border-radius:8px;font-size:16px;z-index:999;opacity:0;transition:opacity .3s;pointer-events:none}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+
+<div class="container">
+  <!-- 纠错等级 -->
+  <div class="card">
+    <div class="card-title">纠错等级 / 版本</div>
+    <div class="custom-select" id="selectWrap">
+      <div class="select-trigger" id="selectTrigger">
+        <span class="select-value" id="selectValue">M3</span>
+        <span class="select-desc" id="selectDesc">最多 42 字符</span>
+        <span class="select-arrow" id="selectArrow">▾</span>
+      </div>
+      <div class="select-options" id="selectOptions"></div>
+    </div>
+    <div class="hint-text" id="hintText">QR版本 3 · 模块 29×29 · 纠错 M（15%）</div>
+  </div>
+
+  <!-- 目标尺寸 -->
+  <div class="card">
+    <div class="card-title">目标尺寸</div>
+    <div class="input-label">二维码目标尺寸（4~22mm）</div>
+    <div class="input-wrap">
+      <input class="input-field" type="number" id="sizeInput" placeholder="输入想要的二维码尺寸" value="10" step="any">
+      <span class="input-unit">mm</span>
+    </div>
+  </div>
+
+  <!-- 结果 -->
+  <div class="card result-card" id="resultCard">
+    <div class="card-title">计算结果</div>
+    <div class="status-bar" id="statusBar">
+      <span class="status-dot" id="statusDot"></span>
+      <span class="status-text" id="statusText"></span>
+    </div>
+    <div class="result-row" id="resultRow">
+      <span class="result-label">最小模块</span>
+      <div><div class="result-value" id="resultValue">—</div><div class="copy-hint">点击复制</div></div>
+    </div>
+    <div class="result-desc">将此数值填入方正喷码软件的"最小模块"参数中</div>
+  </div>
+
+  <div class="footer">
+    <span class="footer-text">© fangkun 2026</span>
+    <span class="footer-text">本工具为个人业余开发，仅供工友内部交流，与任何企业无关联</span>
+  </div>
+</div>
+
+<div class="dropdown-backdrop" id="backdrop"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+// ─── 系数表 ───
+var COEFFICIENTS = [
+  {label:'M1', version:1,  chars:14,  k:1.87477, minSize:4,  optSize:8 },
+  {label:'M2', version:2,  chars:26,  k:1.57480, minSize:5,  optSize:9 },
+  {label:'M3', version:3,  chars:42,  k:1.35760, minSize:6,  optSize:10},
+  {label:'M4', version:4,  chars:62,  k:1.19303, minSize:7,  optSize:12},
+  {label:'M5', version:5,  chars:84,  k:1.06407, minSize:8,  optSize:13},
+  {label:'M6', version:6,  chars:106, k:0.96023, minSize:9,  optSize:15},
+  {label:'M7', version:7,  chars:122, k:0.87490, minSize:10, optSize:16},
+  {label:'M8', version:8,  chars:152, k:0.80347, minSize:10, optSize:19},
+  {label:'M9', version:9,  chars:180, k:0.74283, minSize:10, optSize:19},
+  {label:'M10',version:10, chars:213, k:0.69070, minSize:11, optSize:19},
+  {label:'M11',version:11, chars:251, k:0.64543, minSize:15, optSize:99},
+  {label:'M12',version:12, chars:287, k:0.60570, minSize:15, optSize:99},
+  {label:'M13',version:13, chars:332, k:0.57060, minSize:14, optSize:99},
+  {label:'M14',version:14, chars:362, k:0.53930, minSize:14, optSize:99},
+  {label:'M15',version:15, chars:412, k:0.51130, minSize:15, optSize:19}
+];
+var MAX_SIZE = 22;
+
+// ─── DOM ───
+var dropdownOpen = false;
+var currentEntry = COEFFICIENTS[2]; // M3 default
+
+var els = {
+  trigger: document.getElementById('selectTrigger'),
+  options: document.getElementById('selectOptions'),
+  value: document.getElementById('selectValue'),
+  desc: document.getElementById('selectDesc'),
+  arrow: document.getElementById('selectArrow'),
+  hint: document.getElementById('hintText'),
+  backdrop: document.getElementById('backdrop'),
+  sizeInput: document.getElementById('sizeInput'),
+  statusBar: document.getElementById('statusBar'),
+  statusDot: document.getElementById('statusDot'),
+  statusText: document.getElementById('statusText'),
+  resultValue: document.getElementById('resultValue'),
+  toast: document.getElementById('toast')
+};
+
+// ─── 初始化下拉选项 ───
+function buildOptions() {
+  var html = '';
+  COEFFICIENTS.forEach(function(c) {
+    var active = c.label === currentEntry.label ? ' active' : '';
+    html += '<div class="select-option' + active + '" data-label="' + c.label + '">'
+      + '<span class="option-label">' + c.label + '</span>'
+      + '<span class="option-chars">最多 ' + c.chars + ' 字符</span></div>';
+  });
+  els.options.innerHTML = html;
+
+  // 绑定点击
+  els.options.querySelectorAll('.select-option').forEach(function(opt) {
+    opt.addEventListener('click', function(e) {
+      e.stopPropagation();
+      selectLevel(this.dataset.label);
+    });
+  });
+}
+
+function selectLevel(label) {
+  var entry = COEFFICIENTS.find(function(c) { return c.label === label; });
+  if (!entry) return;
+  currentEntry = entry;
+  els.value.textContent = entry.label;
+  els.desc.textContent = '最多 ' + entry.chars + ' 字符';
+  els.hint.textContent = 'QR版本 ' + entry.version + ' · 模块 ' + (17+4*entry.version) + '×' + (17+4*entry.version) + ' · 纠错 M（15%）';
+  closeDropdown();
+  buildOptions();
+  calculate();
+}
+
+// ─── 下拉开关 ───
+function openDropdown() {
+  dropdownOpen = true;
+  els.options.classList.add('show');
+  els.backdrop.classList.add('show');
+  els.arrow.classList.add('open');
+}
+
+function closeDropdown() {
+  dropdownOpen = false;
+  els.options.classList.remove('show');
+  els.backdrop.classList.remove('show');
+  els.arrow.classList.remove('open');
+}
+
+els.trigger.addEventListener('click', function() {
+  dropdownOpen ? closeDropdown() : openDropdown();
+});
+
+els.backdrop.addEventListener('click', function() {
+  closeDropdown();
+});
+
+// ─── 计算 ───
+function calculate() {
+  var size = parseFloat(els.sizeInput.value);
+  var entry = currentEntry;
+
+  if (isNaN(size) || size <= 0) {
+    els.resultValue.textContent = '—';
+    els.statusBar.style.display = 'none';
+    return;
+  }
+
+  var result = size * entry.k;
+  var status = getStatus(entry, size);
+
+  els.resultValue.textContent = result.toFixed(3);
+  els.statusBar.style.display = 'flex';
+  els.statusDot.style.background = status.color;
+  els.statusText.style.color = status.color;
+  els.statusText.textContent = status.label;
+}
+
+function getStatus(entry, size) {
+  if (size < 4)  return {label:'尺寸过小，不可用', color:'#C62828'};
+  if (size > MAX_SIZE) return {label:'尺寸过大，不可用', color:'#C62828'};
+  if (size < entry.minSize) return {label:'不可用', color:'#C62828'};
+  if (size >= entry.optSize) return {label:'最优', color:'#2E7D32'};
+  return {label:'可用', color:'#1565C0'};
+}
+
+els.sizeInput.addEventListener('input', calculate);
+
+// ─── 复制 ───
+document.getElementById('resultRow').addEventListener('click', function() {
+  var val = els.resultValue.textContent;
+  if (val === '—') return;
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(val).then(function() {
+      showToast('最小模块已复制');
+    });
+  } else {
+    // 兼容旧浏览器
+    var ta = document.createElement('textarea');
+    ta.value = val;
+    ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    showToast('最小模块已复制');
+  }
+});
+
+// ─── toast ───
+function showToast(msg) {
+  els.toast.textContent = msg;
+  els.toast.classList.add('show');
+  setTimeout(function() {
+    els.toast.classList.remove('show');
+  }, 1500);
+}
+
+// ─── 启动 ───
+buildOptions();
+calculate();
+</script>
+</body>
+</html>
